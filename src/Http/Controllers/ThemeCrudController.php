@@ -5,6 +5,7 @@ namespace Amplify\System\Cms\Http\Controllers;
 use Amplify\System\Abstracts\BackpackCustomCrudController;
 use Amplify\System\Cms\Http\Requests\TemplateRequest;
 use Amplify\System\Cms\Jobs\ThemeCheckUpdateJob;
+use Amplify\System\Cms\Jobs\ThemeUpdateJob;
 use Amplify\System\Cms\Models\Footer;
 use Amplify\System\Cms\Models\Theme;
 use Amplify\System\Cms\Rules\ThemeFile;
@@ -19,12 +20,15 @@ use Backpack\CRUD\app\Http\Controllers\Operations\UpdateOperation;
 use Backpack\CRUD\app\Library\CrudPanel\CrudPanel;
 use Backpack\CRUD\app\Library\CrudPanel\CrudPanelFacade as CRUD;
 use Backpack\CRUD\app\Http\Controllers\Operations\FetchOperation;
+use Backpack\CRUD\app\Library\Widget;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\Validator;
+use Illuminate\Support\Number;
 use Prologue\Alerts\Facades\Alert;
 use Symfony\Component\Yaml\Yaml;
 use Illuminate\Support\Facades\File;
@@ -88,6 +92,12 @@ class ThemeCrudController extends BackpackCustomCrudController
             'uses' => $controller . '@checkUpdate',
             'operation' => 'checkUpdate',
         ]);
+
+        Route::get($segment . '/{theme}/upgrade', [
+            'as' => $routeName . '.upgrade',
+            'uses' => $controller . '@upgrade',
+            'operation' => 'upgrade',
+        ]);
     }
 
     /**
@@ -107,16 +117,13 @@ class ThemeCrudController extends BackpackCustomCrudController
             [
                 'name' => 'id',
                 'type' => 'custom_html',
-                'value' => function ($model) {
-                    if ($model->is_new == 1 && $model->is_updated == 0) {
-                        return $model->id . ' <sup class="badge text-danger px-0">New</sup>';
-                    }
-
-                    if ($model->is_updated) {
-                        return $model->id . ' <sup class="badge text-warning px-0">Updated</sup>';
-                    }
-
-                    return $model->id;
+                'value' => function (Theme $model) {
+                    return $model->id . (match (true) {
+                            $model->is_new == 1 && $model->is_updated == 0 => '<sup class="badge text-danger px-0">New</sup>',
+                            $model->is_updated => '<sup class="badge text-warning px-0">Updated</sup>',
+                            $model->upgradable && !empty($model->update_info['latest_version']) => "<sup class='badge text-success px-0'>{$model->update_info['latest_version']}<br> available</sup>",
+                            default => ''
+                        });
                 },
             ],
             [
@@ -163,7 +170,6 @@ class ThemeCrudController extends BackpackCustomCrudController
             ]
         ]);
 
-
     }
 
     /**
@@ -189,6 +195,7 @@ class ThemeCrudController extends BackpackCustomCrudController
     protected function setupShowOperation()
     {
         CRUD::addButtonFromModelFunction('line', 'check_update', 'checkUpdateButton', 'ending');
+        CRUD::addButtonFromModelFunction('line', 'upgrade', 'upgradeButton', 'ending');
         CRUD::addButtonFromModelFunction('line', 'activate', 'activateButton', 'ending');
 
         $entry = $this->crud->getCurrentEntry();
@@ -196,6 +203,39 @@ class ThemeCrudController extends BackpackCustomCrudController
         if ($entry->is_new) {
             $entry->update(['is_new' => false]);
         }
+
+        Widget::add([
+            'type' => 'div',
+            'class' => 'row mb-3',
+            'content' => [
+                [
+                    'type' => 'progress',
+                    'class' => 'card text-white bg-primary mb-2',
+                    'value' => $entry->version,
+                    'description' => 'Installed',
+                    'hint' => 'The version of theme installed',
+                ],
+                [
+                    'type' => 'progress',
+                    'class' => 'card text-white bg-success mb-2',
+                    'value' => $entry->upgradable && isset($entry->update_info['latest_version'])
+                        ? "{$entry->update_info['latest_version']} <span title='Channel'>({$entry->update_info['channel']})</span>"
+                        : $entry->version,
+                    'description' => 'Latest',
+                    'hint' => $entry->upgradable ? 'The latest version of theme available' : 'This theme is not remotely upgradable',
+                ],
+                [
+                    'type' => 'progress',
+                    'class' => 'card text-white bg-warning mb-2',
+                    'value' => $this->updateCheckValue($entry),
+                    'description' => 'Last Update Check Status',
+                    'hint' => $this->updateCheckDescription($entry),
+                    'wrapper' => [
+                        'class' => 'col-sm-12 col-lg-6',
+                    ]
+                ]
+            ],
+        ]);
 
         CRUD::addColumns([
             [
@@ -207,11 +247,6 @@ class ThemeCrudController extends BackpackCustomCrudController
                 'tab' => 'Basic',
                 'name' => 'slug',
                 'label' => 'Code',
-            ],
-            [
-                'tab' => 'Basic',
-                'name' => 'version',
-                'label' => 'Version',
             ],
             [
                 'tab' => 'Basic',
@@ -291,9 +326,26 @@ class ThemeCrudController extends BackpackCustomCrudController
 
                     return '';
                 }
-            ],
-
+            ]
         ]);
+
+        if ($entry->upgradable) {
+            CRUD::addColumns([
+                [
+                    'tab' => 'Update Log',
+                    'name' => 'log',
+                    'label' => 'Update Log',
+                    'type' => 'view',
+                    'view' => 'cms::inc.update_log'
+                ],
+                [
+                    'tab' => 'Update Log',
+                    'name' => 'update_info',
+                    'label' => 'Update Information',
+                    'type' => 'json',
+                ]
+            ]);
+        }
     }
 
     /**
@@ -305,9 +357,55 @@ class ThemeCrudController extends BackpackCustomCrudController
      */
     protected function setupUpdateOperation()
     {
-        $model = $this->crud->getCurrentEntry();
+        /**
+         * @var Theme $theme
+         */
+        $theme = $this->crud->getCurrentEntry();
 
-        $this->crud->addFields($model->options);
+        CRUD::addFields($theme->options);
+
+        if ($theme->upgradable) {
+            $updateFields = [];
+            $config = $theme->config();
+            $sourceType = $config['source']['type'] ?? 'github';
+            $credentials = $theme->credential[$sourceType] ?? null;
+
+            $updateFields[] = [
+                'tab' => 'Update',
+                'name' => 'provider',
+                'label' => 'Provider',
+                'type' => 'text',
+                'default' => $sourceType,
+                'readonly' => true
+            ];
+
+            switch ($sourceType) {
+                case 'github':
+                    $updateFields[] = [
+                        'tab' => 'Update',
+                        'name' => $sourceType,
+                        'label' => 'Github Personal Access Token',
+                        'type' => 'text',
+                        'value' => $credentials['token'] ?? '',
+                        'hint' => 'N.B: Missing, try to generate a new token if don\'t have <a href="https://github.com/settings/tokens/new" target="_blank">Generate Token</a>'
+                    ];
+                    break;
+
+                case 'gitlab':
+                    $updateFields[] = [
+                        'tab' => 'Update',
+                        'name' => $sourceType,
+                        'label' => 'Gitlab Personal Access Token',
+                        'type' => 'text',
+                        'value' => $credentials['token'],
+                        'hint' => 'N.B: Missing, try to generate a new token if don\'t have <a href="https://gitlab.com/settings/tokens/new" target="_blank">Generate Token</a>'
+                    ];
+                    break;
+
+            }
+
+            CRUD::addFields($updateFields);
+        }
     }
 
     protected function sync()
@@ -417,19 +515,32 @@ class ThemeCrudController extends BackpackCustomCrudController
 
     public function update(Request $request)
     {
-        $template = $this->crud->getCurrentEntry();
+        $theme = $this->crud->getCurrentEntry();
 
-        $options = $template->options;
+        $options = $theme->options;
 
         array_walk($options, function (&$option) use ($request) {
             $option['value'] = $request->input($option['name'], $option['value']);
         });
 
-        $template->options = $options;
+        $theme->options = $options;
 
-        $template->getDirty();
+        if ($theme->upgradable) {
+            $provider = $request->input('provider');
 
-        $template->save();
+            switch ($provider) {
+                case 'github':
+                case 'gitlab' :
+                    $theme->credential = [$provider => ['token' => $request->input($provider)]];
+                    break;
+                default:
+            }
+
+        }
+
+        $theme->getDirty();
+
+        $theme->save();
 
         return $this->crud->performSaveAction($this->crud->getCurrentEntry()->getKey());
     }
@@ -479,7 +590,6 @@ class ThemeCrudController extends BackpackCustomCrudController
 
     public function install()
     {
-
         try {
 
             throw_if(!file_exists(base_path("themes/tmp/theme.yaml")), 'Uploaded theme missing configuration file.');
@@ -499,7 +609,11 @@ class ThemeCrudController extends BackpackCustomCrudController
                 'The team installation failed because the theme could not be moved.'
             );
 
-            $this->createTheme($config);
+            $themeModel = $this->createTheme($config);
+
+            if ($themeModel->upgradable) {
+                $checkForUpdate = $this->checkUpdate($themeModel);
+            }
 
             return response()->json([
                 'message' => "The {$config['name']} theme installed successfully.",
@@ -580,11 +694,75 @@ class ThemeCrudController extends BackpackCustomCrudController
     public function checkUpdate(Theme $theme)
     {
         if (!$theme->upgradable) {
-            return redirect()->back()->with('error', "{$theme->name} theme doesn't support remote upgrade.");
+            Alert::error("{$theme->name} theme doesn't support remote upgrade.")->flash();
+            return redirect()->back();
         }
 
         ThemeCheckUpdateJob::dispatch($theme->id);
 
-        return redirect()->back()->with('success', "The {$theme->name} theme checking for update is in queue.");
+        Alert::success("The {$theme->name} theme checking for update is in queue.")->flash();
+
+        return redirect()->back();
+    }
+
+    private function updateCheckValue(Theme $entry)
+    {
+        if (!$entry->upgradable) {
+            return 'N/A';
+        }
+
+        $updateInfo = $entry->update_info ?? [];
+
+        if (!empty($updateInfo)) {
+            if (isset($updateInfo['latest_version'])) {
+                return "<b>{$updateInfo['latest_version']}</b> <i class='la la-arrow-left'></i> {$updateInfo['current_version']}";
+            } else {
+                return 'N/A';
+            }
+        }
+
+        return $entry->version;
+    }
+
+    private function updateCheckDescription(Theme $entry)
+    {
+        if (!$entry->upgradable) {
+            return 'This theme is not remotely upgradable';
+        }
+
+        $updateInfo = $entry->update_info ?? [];
+
+        if (empty($updateInfo)) {
+            return 'Never has been checked before';
+        }
+
+        if (!empty($updateInfo)) {
+            return 'Last checked at ' . CarbonImmutable::parse($updateInfo['checked_at'])->format('M d, Y h:i A');
+        }
+
+        return $entry->version;
+    }
+
+    public function upgrade(Theme $theme)
+    {
+        if (!$theme->upgradable) {
+            Alert::error("{$theme->name} theme doesn't support remote upgrade.")->flash();
+            return redirect()->back();
+        }
+
+        if (empty($theme->update_info)) {
+            Alert::error("{$theme->name} update information. Please run a update check first.")->flash();
+            return redirect()->back();
+        }
+        if (!in_array($theme->update_info['status'], ['available', 'latest'])) {
+            Alert::error("{$theme->name} does not have a update release.")->flash();
+            return redirect()->back();
+        }
+
+        ThemeUpdateJob::dispatch($theme->id);
+
+        Alert::success("The {$theme->name} theme upgrade is in queue.")->flash();
+
+        return redirect()->back();
     }
 }

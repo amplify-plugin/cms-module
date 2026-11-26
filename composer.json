@@ -12,6 +12,7 @@
   ],
   "minimum-stability": "dev",
   "require": {
+    "ext-curl": "*",
     "ext-gd": "*",
     "ext-zip": "*",
     "amplify/system": "*",

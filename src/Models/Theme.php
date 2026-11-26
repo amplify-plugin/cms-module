@@ -30,7 +30,12 @@ class Theme extends Model implements Auditable
     // public $timestamps = false;
     protected $guarded = ['id'];
 
-    protected $casts = ['options' => 'json', 'is_new' => 'boolean', 'is_updated' => 'boolean', 'is_active' => 'boolean', 'author' => 'json'];
+    protected $casts = ['options' => 'array', 'is_new' => 'boolean',
+        'is_updated' => 'boolean', 'is_active' => 'boolean',
+        'author' => 'array', 'log' => 'array',
+        'credential' => 'encrypted:array',
+        'update_info' => 'array'
+    ];
 
     /*
     |--------------------------------------------------------------------------
@@ -84,6 +89,30 @@ HTML;
         return <<<HTML
 <a href="{$url}" bp-button="check-update" class="btn btn-sm btn-link">
 <i class="la la-cloud-download"></i> <span>Check Update</span>
+</a>
+HTML;
+
+    }
+
+    public function upgradeButton($crud): string
+    {
+        if (!$crud->hasAccess('upgrade')) {
+            return '';
+        }
+
+        if (!$this->upgradable) {
+            return '';
+        }
+
+        if (empty($this->update_info) || $this->update_info['status'] != 'available') {
+            return '';
+        }
+
+        $url = backpack_url("theme/{$this->id}/upgrade");
+
+        return <<<HTML
+<a href="{$url}" bp-button="upgrade" class="btn btn-sm btn-link">
+<i class="la la-download"></i> <span>Upgrade</span>
 </a>
 HTML;
 

@@ -304,13 +304,17 @@ if (! function_exists('menu_link_leaves_site')) {
 
         $normalize = static fn (string $value): string => preg_replace('/^www\./', '', strtolower($value));
         $host = $normalize($host);
-        $ownHosts = array_filter([
-            parse_url((string) config('app.url'), PHP_URL_HOST),
-            request()->getHost(),
-        ]);
+        $ownHosts = array_merge(
+            [request()->getHost()],
+            (array) config('amplify.frontend.allowed_external_host', [])
+        );
 
         foreach ($ownHosts as $ownHost) {
-            if ($host === $normalize((string) $ownHost)) {
+            if (! is_string($ownHost) || trim($ownHost) === '') {
+                continue;
+            }
+
+            if ($host === $normalize($ownHost)) {
                 return false;
             }
         }

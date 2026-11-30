@@ -279,6 +279,50 @@ if (! function_exists('mega_menu_columns')) {
     }
 }
 
+if (! function_exists('menu_link_leaves_site')) {
+    function menu_link_leaves_site(object $menu): bool
+    {
+        if (($menu->url_type ?? null) !== 'external') {
+            return false;
+        }
+
+        $url = trim((string) ($menu->url ?? ''));
+
+        if ($url === '' || str_starts_with($url, '/') || str_starts_with($url, '#')) {
+            return false;
+        }
+
+        if (! preg_match('#^[a-z][a-z0-9+.-]*:#i', $url)) {
+            $url = 'https://'.$url;
+        }
+
+        $host = parse_url($url, PHP_URL_HOST);
+
+        if (! is_string($host) || $host === '') {
+            return false;
+        }
+
+        $normalize = static fn (string $value): string => preg_replace('/^www\./', '', strtolower($value));
+        $host = $normalize($host);
+        $ownHosts = array_merge(
+            [request()->getHost()],
+            (array) config('amplify.frontend.allowed_external_host', [])
+        );
+
+        foreach ($ownHosts as $ownHost) {
+            if (! is_string($ownHost) || trim($ownHost) === '') {
+                continue;
+            }
+
+            if ($host === $normalize($ownHost)) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+}
+
 if (! function_exists('mega_menu_max_height')) {
     function mega_menu_max_height()
     {

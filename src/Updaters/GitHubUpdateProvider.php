@@ -23,7 +23,7 @@ class GitHubUpdateProvider extends AbstractHttpUpdateProvider implements ThemeCo
     private function client(array $credentials = [])
     {
         $token = $credentials['token'] ?? $credentials['access_token'] ?? null;
-        $http = $this->http()->replaceHeaders(['Accept' => 'application/vnd.github.v3+json']);
+        $http = $this->http()->replaceHeaders(['Accept' => 'application/vnd.github+json']);
 
         return $token ? $http->withToken($token) : $http;
     }
@@ -37,6 +37,7 @@ class GitHubUpdateProvider extends AbstractHttpUpdateProvider implements ThemeCo
         );
 
         if (!$response->successful()) {
+            logger($response->body());
             throw new \RuntimeException(
                 "GitHub releases request failed ({$response->status()})."
             );
@@ -93,13 +94,18 @@ class GitHubUpdateProvider extends AbstractHttpUpdateProvider implements ThemeCo
         $release = $this->getRelease($source, $version, $credentials);
 
         $downloadUrl = $release['download']['url'] ?? null;
+        $downloadExt = $release['download']['type'] ?? null;
+
+        logger($downloadUrl, [$downloadExt]);
 
         if (!$downloadUrl) {
             throw new \RuntimeException("No zip download available for release {$version}.");
         }
 
-        $this->downloadUrl = $downloadUrl;
+        $this->downloadUrl = "{$downloadUrl}.{$downloadExt}";
 
-        return $this->client($credentials)->accept('application/octet-stream');
+        return $this->client($credentials)
+//            ->replaceHeaders(['Accept' => 'application/octet-stream'])
+            ;
     }
 }

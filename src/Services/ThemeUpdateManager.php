@@ -161,12 +161,7 @@ class ThemeUpdateManager
 
         $zipPath = $themesPath . DIRECTORY_SEPARATOR .'latest-release.zip';
 
-        $response = $downloader
-            ->withOptions([
-                'sink' => $zipPath,
-                'stream' => true,
-            ])
-            ->get($downloadUrl);
+        $response = $downloader->get($downloadUrl);
 
         if ($response->failed()) {
             throw new \RuntimeException(
@@ -174,7 +169,7 @@ class ThemeUpdateManager
             );
         }
 
-        $response->body();
+        file_put_contents("some.txt", $response->body());
 
         if (!is_file($zipPath) || filesize($zipPath) === 0) {
             throw new \RuntimeException("Theme archive was not written to {$zipPath}.");

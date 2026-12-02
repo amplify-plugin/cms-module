@@ -35,6 +35,9 @@ class ThemeCheckUpdateJob implements ShouldQueue
     {
         $this->theme = Theme::findOrFail($this->id);
 
+        $this->theme->is_new = false;
+        $this->theme->is_updated = false;
+
         $this->logId = Str::uuid()->toString();
     }
 

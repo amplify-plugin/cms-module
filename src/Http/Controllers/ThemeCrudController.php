@@ -338,12 +338,12 @@ class ThemeCrudController extends BackpackCustomCrudController
                     'type' => 'view',
                     'view' => 'cms::inc.update_log'
                 ],
-                [
-                    'tab' => 'Update Log',
-                    'name' => 'update_info',
-                    'label' => 'Update Information',
-                    'type' => 'json',
-                ]
+//                [
+//                    'tab' => 'Update Log',
+//                    'name' => 'update_info',
+//                    'label' => 'Update Information',
+//                    'type' => 'json',
+//                ]
             ]);
         }
     }

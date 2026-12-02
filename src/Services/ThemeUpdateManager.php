@@ -180,7 +180,7 @@ class ThemeUpdateManager
             throw new \RuntimeException("Theme archive was not written to {$zipPath}.");
         }
 
-        $this->extractZip($zipPath, $themesPath);
+//        $this->extractZip($zipPath, $themesPath);
 
         return [
             'request' => [

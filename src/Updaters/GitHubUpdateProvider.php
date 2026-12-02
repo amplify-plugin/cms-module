@@ -37,7 +37,7 @@ class GitHubUpdateProvider extends AbstractHttpUpdateProvider implements ThemeCo
         );
 
         if (!$response->successful()) {
-            logger($response->body());
+
             throw new \RuntimeException(
                 "GitHub releases request failed ({$response->status()})."
             );
@@ -96,16 +96,12 @@ class GitHubUpdateProvider extends AbstractHttpUpdateProvider implements ThemeCo
         $downloadUrl = $release['download']['url'] ?? null;
         $downloadExt = $release['download']['type'] ?? null;
 
-        logger($downloadUrl, [$downloadExt]);
-
         if (!$downloadUrl) {
             throw new \RuntimeException("No zip download available for release {$version}.");
         }
 
-        $this->downloadUrl = "{$downloadUrl}.{$downloadExt}";
+        $this->downloadUrl = $downloadUrl;
 
-        return $this->client($credentials)
-//            ->replaceHeaders(['Accept' => 'application/octet-stream'])
-            ;
+        return $this->client($credentials)->replaceHeaders(['Accept' => 'application/zip']);
     }
 }

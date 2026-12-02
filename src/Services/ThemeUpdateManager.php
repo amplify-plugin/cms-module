@@ -161,7 +161,10 @@ class ThemeUpdateManager
 
         $zipPath = $themesPath . DIRECTORY_SEPARATOR .'latest-release.zip';
 
-        $response = $downloader->get($downloadUrl);
+        $response = $downloader
+            ->timeout(300)
+            ->connectTimeout(30)
+            ->get($downloadUrl);
 
         if ($response->failed()) {
             throw new \RuntimeException(

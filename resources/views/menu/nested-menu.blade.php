@@ -10,7 +10,7 @@
             <i @class([$child->icon, "d-inline-block align-middle"])></i>
         @endif
         {{ $child->title }}
-        @includeWhen($child->url_type == 'external' && !$child->has_children, "cms::menu.redirect-icon")
+        @includeWhen(menu_link_leaves_site($child) && !$child->has_children, "cms::menu.redirect-icon")
     </a>
     @if ($child->has_children)
         <ul class="sub-menu">
@@ -27,7 +27,7 @@
                             <i @class([$grandchild->icon, "d-inline-block align-middle"])></i>
                         @endif
                         {{ $grandchild->title }}
-                        @includeWhen($grandchild->url_type == 'external', "cms::menu.redirect-icon")
+                        @includeWhen(menu_link_leaves_site($grandchild), "cms::menu.redirect-icon")
                     </a>
                 </li>
             @endforeach

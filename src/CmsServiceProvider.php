@@ -107,6 +107,9 @@ class CmsServiceProvider extends ServiceProvider
                     return response()->view($errorView, [
                         'exception' => $exception,
                         'error_number' => $statusCode,
+                        'error_title' => config('app.debug')
+                            ? $exception->getMessage()
+                            : 'An internal server error has occurred. If the error persists please contact the development team.',
                     ], $statusCode);
 
                 } catch (\Throwable $e) {

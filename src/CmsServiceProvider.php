@@ -9,10 +9,13 @@ use Amplify\System\Cms\Observers\MegaMenuObserver;
 use Amplify\System\Cms\Observers\MenuObserver;
 use Amplify\System\Cms\Traits\HasBackendMenu;
 use Backpack\CRUD\ViewNamespaces;
+use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\ServiceProvider;
+use Illuminate\Support\Str;
+use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 class CmsServiceProvider extends ServiceProvider
 {
@@ -31,6 +34,8 @@ class CmsServiceProvider extends ServiceProvider
         );
 
         $this->app->register(WidgetProvider::class);
+
+        $this->registerFrontendErrorViews();
     }
 
     /**
@@ -75,5 +80,41 @@ class CmsServiceProvider extends ServiceProvider
                 );
             });
         }
+    }
+
+    private function registerFrontendErrorViews()
+    {
+        // register the backpack error when the exception handler is resolved from the container
+        $this->callAfterResolving(ExceptionHandler::class, function (\Illuminate\Foundation\Exceptions\Handler $handler) {
+            if (Str::startsWith(request()->path(), config('backpack.base.route_prefix'))) {
+                return;
+            }
+
+            $handler->renderable(function (\Throwable $exception, \Illuminate\Http\Request $request) {
+
+                // skip rendering the theme error view for ajax requests
+                if ($request->ajax() || $request->expectsJson()) {
+                    return false;
+                }
+
+                try {
+                    $errorView = theme_view('error');
+
+                    $statusCode = $exception instanceof HttpExceptionInterface
+                        ? $exception->getStatusCode()
+                        : 500;
+
+                    return response()->view($errorView, [
+                        'exception' => $exception,
+                        'error_number' => $statusCode,
+                    ], $statusCode);
+
+                } catch (\Throwable $e) {
+                    logger()->error($e);
+                    return false;
+                }
+            });
+
+        });
     }
 }

@@ -35,7 +35,9 @@ class CmsServiceProvider extends ServiceProvider
 
         $this->app->register(WidgetProvider::class);
 
+        if (!$this->app->runningInConsole()) {
         $this->registerFrontendErrorViews();
+        }
     }
 
     /**

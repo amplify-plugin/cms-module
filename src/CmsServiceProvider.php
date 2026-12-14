@@ -99,6 +99,12 @@ class CmsServiceProvider extends ServiceProvider
                     return false;
                 }
 
+                // skip rendering the theme error view for validation exceptions
+                if ($exception instanceof \Illuminate\Validation\ValidationException
+                    || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
+                    return false;
+                }
+
                 try {
                     $errorView = theme_view('error');
 

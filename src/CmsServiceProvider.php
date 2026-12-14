@@ -109,7 +109,7 @@ class CmsServiceProvider extends ServiceProvider
                     $errorTitle = $exception->getMessage();
 
                     if(empty($errorTitle) || !config('app.debug')) {
-                        $errorTitle = 'An internal server error has occurred. If the error persists please contact the development team.';
+                        $errorTitle = 'An internal server error has occurred. If the error persists please contact the administrator.';
                     }
 
                     return response()->view($errorView, [

@@ -106,6 +106,8 @@ class CmsServiceProvider extends ServiceProvider
                         ? $exception->getStatusCode()
                         : 500;
 
+                    logger()->error($exception);
+
                     return response()->view($errorView, [
                         'exception' => $exception,
                         'error_number' => $statusCode,

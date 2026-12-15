@@ -19,7 +19,10 @@
 
             $.ajax({
                 url: route,
-                type: 'GET',
+                type: 'POST',
+                data: {
+                    _token: $('meta[name="csrf-token"]').attr('content')
+                },
                 success: function (result) {
 
                     new Noty({

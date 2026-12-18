@@ -8,30 +8,25 @@ use Amplify\System\Cms\Jobs\ThemeCheckUpdateJob;
 use Amplify\System\Cms\Jobs\ThemeUpdateJob;
 use Amplify\System\Cms\Models\Footer;
 use Amplify\System\Cms\Models\Theme;
-use Amplify\System\Cms\Rules\ThemeFile;
-use Amplify\System\Cms\Rules\ThemeVersion;
+use Amplify\System\Cms\Services\ThemeUpdateManager;
 use Amplify\System\Support\ChunkUpload;
 use Amplify\System\Support\EnvFile;
 use Backpack\CRUD\app\Http\Controllers\Operations\CreateOperation;
 use Backpack\CRUD\app\Http\Controllers\Operations\DeleteOperation;
+use Backpack\CRUD\app\Http\Controllers\Operations\FetchOperation;
 use Backpack\CRUD\app\Http\Controllers\Operations\ListOperation;
 use Backpack\CRUD\app\Http\Controllers\Operations\ShowOperation;
 use Backpack\CRUD\app\Http\Controllers\Operations\UpdateOperation;
 use Backpack\CRUD\app\Library\CrudPanel\CrudPanel;
 use Backpack\CRUD\app\Library\CrudPanel\CrudPanelFacade as CRUD;
-use Backpack\CRUD\app\Http\Controllers\Operations\FetchOperation;
 use Backpack\CRUD\app\Library\Widget;
 use Carbon\CarbonImmutable;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Arr;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\File;
 use Illuminate\Support\Facades\Route;
-use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Number;
 use Prologue\Alerts\Facades\Alert;
 use Symfony\Component\Yaml\Yaml;
-use Illuminate\Support\Facades\File;
 
 /**
  * Class ThemeCrudController
@@ -47,6 +42,11 @@ class ThemeCrudController extends BackpackCustomCrudController
     use ShowOperation;
     use UpdateOperation {
         update as traitUpdate;
+    }
+
+    public function __construct(public ThemeUpdateManager $manager)
+    {
+        parent::__construct();
     }
 
     /**
@@ -414,107 +414,7 @@ class ThemeCrudController extends BackpackCustomCrudController
 
     protected function sync()
     {
-        $themes = glob(base_path('themes/*/theme.yaml'));
-
-        if (empty($themes)) {
-            return response('No valid theme configurations found');
-        }
-
-        $errors = [];
-        $configurations = [];
-        $folders = [];
-
-
-        //config file validation
-        foreach ($themes as $theme) {
-            $folder = basename(dirname($theme));
-            $folders[] = $folder;
-            $temp = Yaml::parseFile($theme);
-
-            $validator = $this->verifyConfig($temp, $folder);
-
-            if ($validator->fails()) {
-                $messages = implode("</li><li>", Arr::flatten($validator->errors()->toArray()));
-                $errors[] = "Theme <strong>" . ucfirst($folder) . "</strong> has some errors.<br>"
-                    . "<ul class='list-unstyled'><li>{$messages}</li></ul>";
-
-                continue;
-            }
-
-            $optionNames = array_column($temp['options'] ?? [], 'name');
-
-            if (count($optionNames) !== count(array_unique($optionNames))) {
-                $errors[] = "Theme <strong>" . ucfirst($folder) . "</strong> has duplicate option names.<br>";
-
-                continue;
-            }
-
-            $configurations[$folder] = $temp;
-        }
-
-        if (!empty($errors)) {
-            return response()->json(['error' => $errors]);
-        }
-
-        $report = [];
-
-        //update and create theme
-        foreach ($configurations as $slug => $config) {
-            try {
-                DB::transaction(function () use ($slug, $config, &$report) {
-                    $template = Theme::withTrashed()->where('slug', $slug)->first();
-
-                    if ($template === null) {
-                        $config['is_new'] = true;
-                        $this->createTheme($config);
-                        $report['success'][] = "Theme {$config['name']} installed successfully.";
-                    } else {
-
-                        if ($template->trashed()) {
-                            $template->restore();
-                        }
-
-                        $config['options'] = $this->mergeThemeOptions($template->options ?? [], $config['options'] ?? []);
-                        $config['is_new'] = false;
-                        $config['is_updated'] = true;
-                        $template->update($config);
-                        $report['warning'][] = "Theme {$config['name']} updated successfully.";
-                    }
-                });
-            } catch (\Throwable $e) {
-                $report['error'][] = "Theme <strong>" . ucfirst($slug) . "</strong> synchronization failed: {$e->getMessage()}";
-            }
-        }
-
-        // delete not available themes
-        Theme::whereNotIn('slug', $folders)
-            ->get()->each(function ($template) use (&$report) {
-                DB::transaction(function () use ($template, &$report) {
-                    $template->delete();
-
-                    $report['error'][] = "{$template->name} theme successfully deleted.";
-                });
-            });
-
-        return response()->json($report);
-    }
-
-    private function mergeThemeOptions(array $databaseOptions, array $configurationOptions): array
-    {
-        $existing = collect($databaseOptions)->keyBy('name');
-        $merged = [];
-
-        foreach ($configurationOptions as $option) {
-            $current = $existing->get($option['name']);
-
-            if ($current !== null && array_key_exists('value', $current)) {
-                $option['value'] = $current['value'];
-            }
-
-            $merged[] = $option;
-        }
-
-        return $merged;
+        return response()->json($this->manager->sync());
     }
 
     public function update(Request $request)
@@ -600,7 +500,7 @@ class ThemeCrudController extends BackpackCustomCrudController
 
             $config = Yaml::parseFile(base_path('themes/tmp/theme.yaml'));
 
-            $validator = $this->verifyConfig($config, 'tmp', true);
+            $validator =$this->manager->verifyConfig($config, 'tmp', true);
 
             throw_if($validator->fails(), "Invalid Theme Configuration. Error: " . $validator->errors()->first());
 
@@ -613,7 +513,7 @@ class ThemeCrudController extends BackpackCustomCrudController
                 'The team installation failed because the theme could not be moved.'
             );
 
-            $themeModel = $this->createTheme($config);
+            $themeModel = $this->manager->createTheme($config);
 
             if ($themeModel->upgradable) {
                 $checkForUpdate = $this->checkUpdate($themeModel);
@@ -634,63 +534,6 @@ class ThemeCrudController extends BackpackCustomCrudController
         }
     }
 
-    private function verifyConfig(array $data = [], string $folder = 'tmp', bool $new = false): \Illuminate\Validation\Validator
-    {
-        if ($theme = Theme::withTrashed()->where('slug', $data['slug'])->first()) {
-            $theme->restore();
-        }
-
-        $slugRules = ['required', 'string', 'min:3', 'max:255', 'ascii'];
-
-        if ($new) {
-            $slugRules[] = 'unique:templates,slug';
-        }
-
-
-        return Validator::make($data, [
-            'name' => 'required|string|min:3|max:255|ascii',
-            'slug' => $slugRules,
-            'author' => 'required|array|min:1',
-            'author.*' => ['required', 'string', 'regex:/^[^<>]+<[^<>\s@]+@[^<>\s@]+\.[^<>\s@]+>$/'],
-            'version' => ['required', 'string', new ThemeVersion],
-            'description' => 'present|string|ascii',
-            'asset' => ['nullable', new ThemeFile($folder, 'mix-manifest.json')],
-            'layout' => ['nullable', new ThemeFile($folder, 'index.blade.php')],
-            'readme' => ['nullable', new ThemeFile($folder)],
-            'changelog' => ['nullable', new ThemeFile($folder)],
-            'screenshot' => ['nullable', new ThemeFile($folder)],
-            'options' => 'present|array',
-            'options.*.name' => 'required|string|ascii',
-            'options.*.label' => 'required|string|ascii',
-            'options.*.type' => 'required|string|ascii',
-            'options.*.value' => 'present|nullable|ascii',
-            'options.*.tab' => 'present|nullable|ascii',
-        ], [
-            'author.regex' => 'The author is invalid. Format: Name <example@example.com>',
-        ]);
-    }
-
-    private function createTheme(array $config)
-    {
-        return Theme::create([
-            'name' => $config['name'],
-            'slug' => $config['slug'],
-            'author' => $config['author'] ?? null,
-            'version' => $config['version'] ?? null,
-            'description' => $config['description'] ?? null,
-            'readme' => $config['readme'] ?? null,
-            'screenshot' => $config['screenshot'] != null
-                ? str_contains($config['screenshot'], 'http')
-                    ? $config['screenshot']
-                    : "themes/{$config['slug']}/" . ($config['asset'] ? $config['asset'] . '/' : '') . $config['screenshot']
-                : null,
-            'options' => $config['options'] ?? [],
-            'layout' => $config['layout'] ?? '',
-            'asset' => $config['asset'] ?? null,
-            'changelog' => $config['changelog'] ?? null,
-            'is_new' => true
-        ]);
-    }
 
     /**
      * @throws \Throwable

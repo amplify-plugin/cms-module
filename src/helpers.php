@@ -76,9 +76,9 @@ if (!function_exists('theme')) {
 
         $configuration = config("amplify.cms.themes.{$key}");
 
-        throw_if(empty($configuration), "No Theme has been registered with given keyword ($key).");
+        throw_if(empty($configuration) && !app()->runningInConsole(), "No Theme has been registered with given keyword ($key).");
 
-        return (object)config("amplify.cms.themes.{$key}");
+        return (object)config("amplify.cms.themes.{$key}", []);
     }
 }
 

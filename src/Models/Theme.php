@@ -24,6 +24,8 @@ class Theme extends Model implements Auditable
     |--------------------------------------------------------------------------
     */
 
+const array CONFIG_ATTRIBUTES = ['name', 'slug', 'version', 'layout', 'asset', 'description', 'readme', 'changelog', 'options'];
+
     protected $table = 'templates';
 
     // protected $primaryKey = 'id';
@@ -66,7 +68,7 @@ class Theme extends Model implements Auditable
         $url = backpack_url("theme/{$this->id}/activate");
 
         return <<<HTML
-<a class='btn btn-sm btn-link' 
+<a class='btn btn-sm btn-link'
 bp-button='activate' href="{$url}" data-toggle="tooltip" title='Activate This Template?'>
 <i class="la la-check"></i> Activate
 </a>

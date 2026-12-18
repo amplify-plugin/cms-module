@@ -76,9 +76,7 @@ class CmsServiceProvider extends ServiceProvider
                     Config::set('amplify.cms.default', $template->slug);
                 }
                 Config::set("amplify.cms.themes.{$template->slug}",
-                    Arr::only($template->toArray(),
-                        ['name', 'slug', 'version', 'layout', 'asset', 'description', 'readme', 'changelog', 'options']
-                    )
+                    Arr::only($template->toArray(), Theme::CONFIG_ATTRIBUTES)
                 );
             });
         }

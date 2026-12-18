@@ -1,8 +1,9 @@
 <?php
 
 use Amplify\Frontend\Store\StoreDataBus;
-use Amplify\System\Cms\Models\MenuGroup;
+use Amplify\System\Cms\Models\Theme;
 use Amplify\System\Utility\Helpers\CurrencyHelper;
+use Illuminate\Support\Arr;
 use Symfony\Component\Yaml\Yaml;
 
 if (! function_exists('currency')) {
@@ -75,6 +76,19 @@ if (!function_exists('theme')) {
         }
 
         $configuration = config("amplify.cms.themes.{$key}");
+
+        if (empty($configuration)) {
+
+            $themePath = base_path('themes' . DIRECTORY_SEPARATOR . $key);
+
+            $yamlPath = $themePath . DIRECTORY_SEPARATOR . 'theme.yaml';
+
+            if (is_dir($themePath) && is_file($yamlPath)) {
+                $yaml = Arr::wrap(Yaml::parseFile($yamlPath));
+
+                return (object)Arr::only($yaml, Theme::CONFIG_ATTRIBUTES);
+            }
+        }
 
         if (empty($configuration) && !app()->runningInConsole()) {
             throw new RuntimeException("No Theme has been registered with given keyword ($key).");

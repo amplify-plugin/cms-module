@@ -9,7 +9,7 @@ use Illuminate\Contracts\View\View;
 
 /**
  * @class NestedMenu
- * @package Amplify\Frontend\Components\Menu
+ * @package Amplify\System\Cms\Widgets\Menu
  *
  */
 class NestedMenu extends BaseComponent

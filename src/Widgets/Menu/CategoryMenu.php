@@ -11,7 +11,7 @@ use Illuminate\Support\Facades\Cache;
 
 /**
  * @class CategoryMenu
- * @package Amplify\Frontend\Components\Menu
+ * @package Amplify\System\Cms\Widgets\Menu
  *
  */
 class CategoryMenu extends BaseComponent
@@ -35,7 +35,7 @@ class CategoryMenu extends BaseComponent
      */
     public function shouldRender(): bool
     {
-        return true;
+        return config('amplify.sayt.enabled');
     }
 
     /**

@@ -2,6 +2,7 @@
 
 namespace Amplify\System\Cms;
 
+use Amplify\System\Cms\Http\Exceptions\FrontendExceptionHandler;
 use Amplify\System\Cms\Models\MegaMenu;
 use Amplify\System\Cms\Models\Menu;
 use Amplify\System\Cms\Models\Theme;
@@ -26,7 +27,7 @@ class CmsServiceProvider extends ServiceProvider
      *
      * @return void
      */
-    public function register()
+    public function register(): void
     {
         $this->mergeConfigFrom(
             __DIR__ . '/../config/cms.php',
@@ -36,7 +37,14 @@ class CmsServiceProvider extends ServiceProvider
         $this->app->register(WidgetProvider::class);
 
         if (!$this->app->runningInConsole()) {
-        $this->registerFrontendErrorViews();
+            // register the backpack error when the exception handler is resolved from the container
+            $this->callAfterResolving(ExceptionHandler::class, function (\Illuminate\Foundation\Exceptions\Handler $handler) {
+                if (Str::startsWith(request()->path(), config('backpack.base.route_prefix'))) {
+                    return;
+                }
+
+                app(FrontendExceptionHandler::class)->register($handler);
+            });
         }
     }
 
@@ -45,7 +53,7 @@ class CmsServiceProvider extends ServiceProvider
      *
      * @return void
      */
-    public function boot()
+    public function boot(): void
     {
         Menu::observe(MenuObserver::class);
 
@@ -80,54 +88,5 @@ class CmsServiceProvider extends ServiceProvider
                 );
             });
         }
-    }
-
-    private function registerFrontendErrorViews()
-    {
-        // register the backpack error when the exception handler is resolved from the container
-        $this->callAfterResolving(ExceptionHandler::class, function (\Illuminate\Foundation\Exceptions\Handler $handler) {
-            if (Str::startsWith(request()->path(), config('backpack.base.route_prefix'))) {
-                return;
-            }
-
-            $handler->renderable(function (\Throwable $exception, \Illuminate\Http\Request $request) {
-
-                // skip rendering the theme error view for ajax requests
-                if ($request->ajax() || $request->expectsJson()) {
-                    return false;
-                }
-
-                // skip rendering the theme error view for validation exceptions
-                if ($exception instanceof \Illuminate\Validation\ValidationException
-                    || $exception instanceof \Illuminate\Http\Exceptions\HttpResponseException) {
-                    return false;
-                }
-
-                try {
-                    $errorView = theme_view('error');
-
-                    $statusCode = $exception instanceof HttpExceptionInterface
-                        ? $exception->getStatusCode()
-                        : 500;
-
-                    $errorTitle = $exception->getMessage();
-
-                    if(empty($errorTitle) || !config('app.debug')) {
-                        $errorTitle = 'An internal server error has occurred. If the error persists please contact the administrator.';
-                    }
-
-                    return response()->view($errorView, [
-                        'exception' => $exception,
-                        'error_number' => $statusCode,
-                        'error_title' => $errorTitle,
-                    ], $statusCode);
-
-                } catch (\Throwable $e) {
-                    logger()->error($e);
-                    return false;
-                }
-            });
-
-        });
     }
 }

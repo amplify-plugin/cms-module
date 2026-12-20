@@ -401,7 +401,7 @@ class ThemeCrudController extends BackpackCustomCrudController
                         'name' => $sourceType,
                         'label' => 'Gitlab Personal Access Token',
                         'type' => 'text',
-                        'value' => $credentials['token'],
+                        'value' => $credentials['token'] ?? '',
                         'hint' => 'N.B: Missing, try to generate a new token if don\'t have <a href="https://gitlab.com/settings/tokens/new" target="_blank">Generate Token</a>'
                     ];
                     break;
@@ -435,7 +435,9 @@ class ThemeCrudController extends BackpackCustomCrudController
             switch ($provider) {
                 case 'github':
                 case 'gitlab' :
-                    $theme->credential = [$provider => ['token' => $request->input($provider)]];
+                    if ($request->filled($provider)) {
+                        $theme->credential = [$provider => ['token' => $request->input($provider)]];
+                    }
                     break;
                 default:
             }

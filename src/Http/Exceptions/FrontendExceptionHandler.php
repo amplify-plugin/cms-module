@@ -26,9 +26,14 @@ class FrontendExceptionHandler
     {
         $handler->reportable(function (Throwable $exception) {
 
+            if ($exception instanceof \Illuminate\View\ViewException
+                && $previous = $exception->getPrevious()) {
+                $exception = $previous;
+            }
+
             $request = request();
 
-            Log::error('Application Exception', [
+            Log::error('Frontend Exception', [
                 'exception' => get_class($exception),
                 'message' => $exception->getMessage(),
                 'code' => $exception->getCode(),
@@ -49,7 +54,7 @@ class FrontendExceptionHandler
                     'expects_json' => $request->expectsJson(),
                 ],
 
-                'frontend_debug' => [
+                'debug' => [
                     'query' => $request->query(),
                     'input' => $request->except([
                         'password',
@@ -100,7 +105,17 @@ class FrontendExceptionHandler
                     ? $exception->getStatusCode()
                     : 500;
 
-                $errorTitle = $exception->getMessage();
+                if ($exception instanceof \Illuminate\View\ViewException
+                    && $previous = $exception->getPrevious()) {
+                    $exception = $previous;
+                }
+
+                $errorTitle = sprintf("%s: %s. ( File: %s:%d )",
+                    get_class($exception),
+                    $exception->getMessage(),
+                    trim(str_replace(base_path(), "", $exception->getFile()), DIRECTORY_SEPARATOR),
+                    $exception->getLine()
+                );
 
                 if (empty($errorTitle) || !config('app.debug')) {
                     $errorTitle = 'An internal server error has occurred. If the error persists please contact the administrator.';

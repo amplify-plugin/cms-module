@@ -304,7 +304,20 @@ return [
             'url' => [
                 'type' => 'route',
                 'name' => 'frontend.login',
-                'params' => '', ],
+                'params' => '',
+            ],
+        ],
+        [
+            'code' => 'select_customer',
+            'label' => 'Select Customer',
+            'description' => 'Select Customer Page for Multiple Customer Functionality',
+            'middleware' => [],
+            'reserved' => true,
+            'url' => [
+                'type' => 'route',
+                'name' => 'customer-selection.index',
+                'params' => '',
+            ],
         ],
         [
             'code' => 'registration',

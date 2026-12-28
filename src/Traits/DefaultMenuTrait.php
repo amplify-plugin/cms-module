@@ -106,6 +106,8 @@ trait DefaultMenuTrait
         $currentPath = request()->path();
         $currentUrl = url()->current();
 
+        $orderDetailsListPath = $this->orderDetailsListPath($currentPath);
+
         foreach ($menus as $menu) {
             // Check if the current URL matches the menu URL
             if ($menu->url && (rtrim($menu->url, '/') === rtrim($currentUrl, '/'))) {
@@ -116,6 +118,23 @@ trait DefaultMenuTrait
             // Check if the current path matches the menu URL path
             if ($menu->url_path && $currentPath === $menu->url_path) {
                 $menu->is_active = true;
+                continue;
+            }
+
+            // Order details live under /orders/{id} for both Outstanding Orders and Order History.
+            if ($orderDetailsListPath !== null && in_array($menu->url_path, ['orders', 'order-history'], true)) {
+                if ($menu->url_path === $orderDetailsListPath) {
+                    $menu->is_active = true;
+                }
+
+                if (! empty($menu->children) && $menu->children->isNotEmpty()) {
+                    $this->setActiveMenu($menu->children);
+
+                    if ($menu->children->contains('is_active', true)) {
+                        $menu->is_active = true;
+                    }
+                }
+
                 continue;
             }
 
@@ -135,6 +154,15 @@ trait DefaultMenuTrait
                 }
             }
         }
+    }
+
+    private function orderDetailsListPath(string $currentPath): ?string
+    {
+        if (! preg_match('#^orders/[^/]+$#', $currentPath)) {
+            return null;
+        }
+
+        return request('from') === 'order-history' ? 'order-history' : 'orders';
     }
 
     public function shouldRender(): bool

@@ -90,6 +90,7 @@ class AccountMenu extends BaseComponent
             'id' => 'show-account',
             'title' => $this->contact->name,
             'data-title' => $this->contact->name,
+            'class' => 'account',
         ]);
 
         return parent::htmlAttributes();

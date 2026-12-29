@@ -1,8 +1,9 @@
-<div id="show-account" data-title="{{ !empty($contact?->name) ? $contact?->name : 'Sign In' }}" {!! $htmlAttributes !!}>
-    @pushonce('plugin-style', 'icon-fonts')
-        <link href="{{ asset('packages/bootstrap-iconpicker/icon-fonts/font-awesome-5.12.0-1/css/all.min.css') }}" rel="stylesheet" type="text/css">
-    @endpushonce
+@pushonce('plugin-style', 'icon-fonts')
+    <link href="{{ asset('packages/bootstrap-iconpicker/icon-fonts/font-awesome-5.12.0-1/css/all.min.css') }}"
+          rel="stylesheet" type="text/css">
+@endpushonce
 
+<div {!! $htmlAttributes !!}>
     @if(! empty($avatar))
         <img class="header-avatar" src="{{$avatar}}" alt="{{ $contact->name }}">
     @else
@@ -13,7 +14,7 @@
         <span class="text-dark toolbar-close">
             <i class="icon-cross"></i>
         </span>
-        <x-menu.account-menu.profile />
+        <x-menu.account-menu.profile/>
         @foreach($menus as $menu)
             <li class="@if($menu->is_active) active @endif @if($menu->has_children) has-children cs-hover @endif">
                 <a href="{{ $menu->has_children ? 'javascript:void(0)' : $menu->url }}"

@@ -2,12 +2,11 @@
 
 namespace Amplify\System\Cms\Widgets\Menu;
 
-use Amplify\System\Cms\Models\Menu;
 use Amplify\Frontend\Abstracts\BaseComponent;
+use Amplify\System\Backend\Models\Contact;
+use Amplify\System\Cms\Models\Menu;
 use Amplify\System\Cms\Traits\DefaultMenuTrait;
-use Closure;
 use Illuminate\Contracts\View\View;
-use Illuminate\Database\Query\JoinClause;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Session;
@@ -27,6 +26,8 @@ class AccountMenu extends BaseComponent
 
     private ?string $menuCode;
 
+    public Contact $contact;
+
     /**
      * Create a new component instance.
      */
@@ -41,15 +42,17 @@ class AccountMenu extends BaseComponent
         $this->setMenuGroup($this->menuCode);
 
         $this->defaultCss = ' account flex-shrink-0';
+
+        $this->contact = customer_check()
+            ? customer(true)
+            : new Contact(['name' => 'Sign In']);
     }
 
     /**
      * Get the view / contents that represent the component.
      */
-    public function render(): View|Closure|string
+    public function render(): View|\Closure|string
     {
-        $contact = customer(true);
-
         $this->menus = Cache::remember(Session::token().'-account-menu', HOUR, function () {
 
             $this->userPermissions = customer_permissions();
@@ -57,7 +60,7 @@ class AccountMenu extends BaseComponent
             $menus = collect();
             Menu::query()
                 ->select('menus.*')
-                ->join('menu_groups', function (JoinClause $join) {
+                ->join('menu_groups', function ($join) {
                     return $join->on('menus.group_id', '=', 'menu_groups.id')
                         ->where('menu_groups.short_code', $this->menuCode);
                 })
@@ -73,10 +76,23 @@ class AccountMenu extends BaseComponent
         });
 
         $this->setActiveMenu($this->menus);
-        $this->avatar = ($this->showContactAvatar && ! empty($contact)) ? generateUserAvatar($contact->name) : '';
 
-        return view('cms::menu.account-menu', [
-            'contact' => $contact,
+        $this->avatar = ($this->showContactAvatar && customer_check())
+            ? generateUserAvatar($this->contact->name)
+            : '';
+
+        return view('cms::menu.account-menu');
+    }
+
+    public function htmlAttributes(): string
+    {
+        $this->attributes = $this->attributes->merge([
+            'id' => 'show-account',
+            'title' => $this->contact->name,
+            'data-title' => $this->contact->name,
+            'class' => 'account',
         ]);
+
+        return parent::htmlAttributes();
     }
 }
